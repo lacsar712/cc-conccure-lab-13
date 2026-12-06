@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -64,6 +65,17 @@ CREATE TABLE IF NOT EXISTS break_test(
   created_at TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS break_peak(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  break_no TEXT NOT NULL,
+  break_id INTEGER,
+  peak_kn REAL NOT NULL,
+  note TEXT,
+  actor TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_break_peak_no ON break_peak(break_no);
 CREATE TABLE IF NOT EXISTS strength_grade(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   grade_no TEXT NOT NULL,
@@ -116,9 +128,26 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+@contextmanager
+def write_txn():
+    """独占写事务：BEGIN IMMEDIATE 串行化同批并发完结，失败整笔回滚。"""
+    DATA.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def ensure_db() -> None:

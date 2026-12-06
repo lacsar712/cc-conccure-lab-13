@@ -5,6 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import PEAK_EDGE_MISSING
+
+GRADEABLE_STATUS = "未评"
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -17,6 +20,35 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM strength_grade WHERE id=?", (item_id,)).fetchone()
     return dict(r) if r else None
+
+
+def _peak_ready(conn, break_no: str) -> bool:
+    if not break_no:
+        return False
+    row = conn.execute("SELECT 1 FROM break_peak WHERE break_no=? LIMIT 1", (break_no,)).fetchone()
+    return row is not None
+
+
+def _completed_break(conn, break_no: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM break_test WHERE break_no=? AND status='已完成' LIMIT 1", (break_no,)
+    ).fetchone()
+    return row is not None
+
+
+def pending_grades(limit: int = 200) -> list[dict[str, Any]]:
+    """评定待办：只收“已完成且峰值边齐套”的破型记录。
+
+    无峰完结条一律沉只读归档，绝不刷成可评定假绿。
+    """
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT b.*, p.peak_kn AS peak_kn FROM break_test b"
+            " JOIN break_peak p ON p.break_no=b.break_no"
+            " WHERE b.status='已完成' ORDER BY b.id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -33,6 +65,12 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     if data.get("status") in (None, ""):
         raise ValueError("status不能为空")
     data["mpa"] = float(data["mpa"])
+    with connect() as conn:
+        # 评定正式写口：所引破型必须齐套完结（有峰值边），否则同码拒收
+        if not _completed_break(conn, str(data["break_no"])):
+            raise ValueError(f"{PEAK_EDGE_MISSING}: 破型未齐套完结")
+        if not _peak_ready(conn, str(data["break_no"])):
+            raise ValueError(f"{PEAK_EDGE_MISSING}: 缺峰值荷载边，不得评定")
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
     data["actor"] = actor or data.get("actor") or "system"
@@ -61,6 +99,10 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    if status in (GRADEABLE_STATUS, "已完成"):
+        with connect() as conn:
+            if not _peak_ready(conn, str(old.get("break_no") or "")):
+                raise ValueError(f"{PEAK_EDGE_MISSING}: 缺峰值荷载边，不得评定")
     with connect() as conn:
         conn.execute(
             "UPDATE strength_grade SET status=?, updated_at=? WHERE id=?",

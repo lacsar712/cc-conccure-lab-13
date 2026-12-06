@@ -5,12 +5,31 @@ from __future__ import annotations
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import PEAK_EDGE_MISSING
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
+    """同条件养护列表：逐行附可评状态，缺峰值边同码，绝不刷成已可评。"""
     with connect() as conn:
         rows = conn.execute("SELECT * FROM field_cure ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [dict(r) for r in rows]
+        break_rows = conn.execute("SELECT break_no, field_no, status FROM break_test").fetchall()
+        peaks = {r["break_no"] for r in conn.execute("SELECT break_no FROM break_peak").fetchall()}
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        field_no = str(item.get("field_no") or "")
+        mine = [b for b in break_rows if str(b["field_no"]) == field_no]
+        done = [b for b in mine if str(b["status"]) == "已完成"]
+        ready = any(str(b["break_no"]) in peaks for b in done)
+        if not done:
+            code, reason = PEAK_EDGE_MISSING, "无完结破型记录，不可评"
+        elif not ready:
+            code, reason = PEAK_EDGE_MISSING, "完结缺峰值荷载边，不可评"
+        else:
+            code, reason = "", ""
+        item.update({"gradeable": bool(ready), "grade_code": code, "grade_reason": reason})
+        out.append(item)
+    return out
 
 
 def get_item(item_id: int) -> dict[str, Any] | None:

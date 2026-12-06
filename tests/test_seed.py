@@ -6,6 +6,9 @@ from pathlib import Path
 def test_seed_nonempty(tmp_path, monkeypatch):
     monkeypatch.setenv("CONCCURE_DATA", str(tmp_path))
     monkeypatch.setenv("LAB_FRONTEND", str(Path(__file__).resolve().parents[1] / "frontend"))
+    import db
+    monkeypatch.setattr(db, "DATA", tmp_path)
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "conccure.sqlite3")
     from seed import seed_data
     from db import connect
     seed_data()

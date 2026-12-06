@@ -20,7 +20,7 @@
       <div id="data-table"></div>
     </section>
     <section class="card">
-      <h2>本工序写入</h2>
+      <h2>写入 / 完结</h2>
       <form id="action-form" class="grid-form" data-write-only>
         <label>break_no<input name="break_no" type="text" required /></label>
         <label>field_no<input name="field_no" type="text" required /></label>
@@ -29,6 +29,18 @@
         <label>note<input name="note" type="text" /></label>
         <button type="submit" data-write-only>提交写入</button>
       </form>
+      <form id="complete-form" class="grid-form" data-write-only style="margin-top:12px">
+        <label>完结记录 id<input name="id" type="number" required /></label>
+        <label>峰值荷载 kn<input name="peak_kn" type="number" step="any" required /></label>
+        <label>note<input name="note" type="text" /></label>
+        <button type="submit" data-write-only>完结（同事务写峰值边）</button>
+      </form>
+      <p class="muted">峰值边未写时完结徽不亮；缺峰值边完结整笔回滚、正式零增。</p>
+    </section>
+    <section class="card">
+      <h2>峰值荷载附页</h2>
+      <div id="peak-table"></div>
+      <pre id="peak-gap-box" class="mono"></pre>
     </section>
     <section class="card">
       <h2>工序汇总</h2>

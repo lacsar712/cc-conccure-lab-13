@@ -4,7 +4,7 @@
   const title = "同条件养护";
   async function refresh() {
     const rows = await CU.get(api);
-    CU.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
+    CU.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "field_no", "status", "gradeable", "grade_code", "grade_reason", "note"]);
     const sum = await CU.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
   }
